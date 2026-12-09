@@ -89,7 +89,7 @@ const UI = {
     const [vw, vh] = vdims(p); const W = 150, s = W / Math.max(vw, vh * 0.8);
     t.width = Math.round(vw * s); t.height = Math.round(vh * s); t.style.width = t.width + 'px';
     const ctx = t.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, t.width, t.height);
-    if (p.bg && p.bg.width > 10) ctx.drawImage(p.bg, 0, 0, t.width, t.height);
+    if (p.bg && p.bg.width > 10 && p.bgKey && p.bgKey === p.rendered) ctx.drawImage(p.bg, 0, 0, t.width, t.height);
     else if (p.src) { try { const pg = await S.docs[p.src].pdf.getPage(p.idx + 1); const vp = pg.getViewport({ scale: s, rotation: rotOf(p) }); const prm = { canvasContext: ctx, viewport: vp }; const oc = S.docs[p.src].occ; if (oc) prm.optionalContentConfigPromise = Promise.resolve(oc); await pg.render(prm).promise; } catch (e) { } }
     if (p.fc) ctx.drawImage(p.fc.lowerCanvasEl, 0, 0, t.width, t.height);
     else if (pageObjs(p).length) { const sc = new fabric.StaticCanvas(null, { width: t.width, height: t.height, enableRetinaScaling: false }); sc.setZoom(t.width / vw); await new Promise(r => sc.loadFromJSON(p.json, r)); sc.getObjects().forEach(applyState); sc.renderAll(); ctx.drawImage(sc.lowerCanvasEl, 0, 0); sc.dispose(); }
@@ -586,7 +586,7 @@ async function img2pdfDlg(files) {
       add.push({ id: nid('p'), src: null, idx: 0, baseRot: 0, rot: 0, w, h, json: JSON.stringify(js) });
     }
     if (r.a && S.pages.length) { syncAll(); S.pages.push(...add); buildPages(); commit(); gotoPage(S.pages.length - add.length); }
-    else { resetDoc(); S.name = 'rasmlar'; S.pages = add; await afterOpen(); }
+    else { if (!(await keepOrSave())) { busy(false); return; } resetDoc(); S.name = 'rasmlar'; S.pages = add; await afterOpen(); }
     toast(`${add.length} ta rasm PDFga joylandi (rasmlar qulflangan — Qatlamlar panelida ochish mumkin)`);
   } catch (e) { toast('Rasmni o\'qib bo\'lmadi: ' + e.message, 1); }
   busy(false);
@@ -651,7 +651,7 @@ if (window.desktopAPI) {
   window.desktopAPI.onOpenPath(async p => { const r = await window.desktopAPI.readFile(p); if (/\.pdf$/i.test(r.name)) { await openPdf(new File([r.bytes], r.name, { type: 'application/pdf' })); S.path = r.path; } });
   const _u = updDocName; window.updDocName = () => { _u(); window.desktopAPI.setTitle(document.title); };
 }
-const APP_VER = '3.1';
+const APP_VER = '3.2';
 function showVer() { const kind = window.desktopAPI ? 'Windows dasturi' : /Android|iPad|Tablet|Mobile/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && innerWidth < 1400) ? 'Planshet (veb)' : 'Veb'; $('#verW').textContent = `PDF Muharrir ${APP_VER} · ${kind}`; $('#verS').textContent = 'v' + APP_VER; $('#verS').title = `PDF Muharrir ${APP_VER} — ${kind}`; }
 const ZSTEPS = [0.08, 0.1, 0.125, 0.15, 0.2, 0.25, 0.33, 0.4, 0.5, 0.6, 0.67, 0.75, 0.85, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 8];
 /* ---------- ribbon actions ---------- */
@@ -684,12 +684,14 @@ $('#pNum').onchange = () => gotoPage((+$('#pNum').value || 1) - 1);
 $('#zIn').onclick = ACT.zin; $('#zOut').onclick = ACT.zout;
 const zR = $('#zRange'); zR.oninput = () => { if (!S.pages.length) return; zoomAt(Math.exp(+zR.value)); }; zR.onchange = () => zR.blur();
 $('#zSel').onchange = e => { const v = e.target.value; if (v === 'fitw' || v === 'fitp') { S.zoomMode = v; fitZoom(); } else setZoom(+v); };
+$('#cols').onclick = e => { const b = e.target.closest('button[data-c]'); if (b && S.pages.length) setCols(+b.dataset.c); else if (b) { S.cols = +b.dataset.c; layoutCols(); try { localStorage.setItem('pdfm.cols', S.cols); } catch (er) { } } };
+layoutCols();
 $('#tgL').onclick = () => document.body.classList.toggle('showL'); $('#tgR').onclick = () => document.body.classList.toggle('showR');
 
 /* ---------- viewer: scroll tracking, hand tool, wheel zoom, drop ---------- */
 const V = $('#viewer');
 let scrQ = 0;
-V.addEventListener('scroll', () => { if (!S.pages.length || scrQ) return; scrQ = requestAnimationFrame(() => { scrQ = 0; const y = V.scrollTop + V.clientHeight * 0.35; let lo = 0, hi = S.pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S.pages[m].el.offsetTop <= y) lo = m; else hi = m - 1; } if (lo !== S.cur) setCur(lo, true); }); }, { passive: true });
+V.addEventListener('scroll', () => { if (S.pages.length) refreshHd(); if (!S.pages.length || scrQ) return; scrQ = requestAnimationFrame(() => { scrQ = 0; const y = V.scrollTop + V.clientHeight * 0.35; let lo = 0, hi = S.pages.length - 1; while (lo < hi) { const m = (lo + hi + 1) >> 1; if (S.pages[m].el.offsetTop <= y) lo = m; else hi = m - 1; } if (lo !== S.cur) setCur(lo, true); }); }, { passive: true });
 let pan = null;
 V.addEventListener('pointerdown', e => { if (S.tool !== 'hand' && e.button !== 1) return; pan = { x: e.clientX, y: e.clientY, l: V.scrollLeft, t: V.scrollTop }; V.setPointerCapture(e.pointerId); e.preventDefault(); }, true);
 V.addEventListener('pointermove', e => { if (!pan) return; V.scrollLeft = pan.l - (e.clientX - pan.x); V.scrollTop = pan.t - (e.clientY - pan.y); });
@@ -711,7 +713,7 @@ V.addEventListener('drop', async e => {
     else { const tgt = S.pages.find(p => { const r = p.el.getBoundingClientRect(); return e.clientY >= r.top && e.clientY <= r.bottom; }) || curPage(); const r = tgt.el.getBoundingClientRect(); const at = { x: (e.clientX - r.left) / S.zoom, y: (e.clientY - r.top) / S.zoom }; for (const f of ims) await placeImage(tgt, await normImgURL(await fileToDataURL(f)), 'image', 0.5, at); commit(); }
   }
 });
-window.addEventListener('resize', () => { if (S.zoomMode === 'fitw' || S.zoomMode === 'fitp') fitZoom(); });
+window.addEventListener('resize', () => { if (S.zoomMode === 'fitw' || S.zoomMode === 'fitp') fitZoom(); else layoutCols(); });
 window.addEventListener('beforeunload', e => { if (S.dirty) { e.preventDefault(); e.returnValue = ''; } });
 
 /* ---------- keyboard ---------- */

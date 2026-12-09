@@ -184,5 +184,5 @@ async function notebookDlg(addOnly) {
   if (!r) return;
   const mk = () => ({ id: nid('p'), src: null, idx: 0, baseRot: 0, rot: 0, w: r.s[0], h: r.s[1], json: null, paper: { t: r.t, c: r.c } });
   if (addOnly && S.pages.length) { syncAll(); const at = S.cur + 1; S.pages.splice(at, 0, ...Array.from({ length: r.n }, mk)); buildPages(); commit(); gotoPage(at); }
-  else { resetDoc(); S.name = 'daftar'; S.pages = Array.from({ length: r.n }, mk); await afterOpen(); Tools.set('ink'); }
+  else { if (!(await keepOrSave())) return; resetDoc(); S.name = 'daftar'; S.pages = Array.from({ length: r.n }, mk); await afterOpen(); Tools.set('ink'); }
 }

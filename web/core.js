@@ -18,7 +18,7 @@ const S = {
   docs: {}, base: null, pages: [], cur: 0, zoom: 1, zoomMode: 'fitw', tool: 'select', name: '',
   layers: [{ id: 'L1', name: 'Qatlam 1', visible: true, locked: false }], curLayer: 'L1',
   meta: { title: '', author: '', subject: '', keywords: '' }, ocgExport: true,
-  formVals: {}, flatten: false, dirty: false, mute: 0, clip: null,
+  formVals: {}, flatten: false, dirty: false, mute: 0, clip: null, cols: (() => { try { return +localStorage.getItem('pdfm.cols') || 1; } catch (e) { return 1; } })(),
   def: { stroke: '#d62828', fill: '', sw: 2, font: 'Sans', size: 16, color: '#111111', hl: '#ffe500', pen: 3 }
 };
 let UID = Date.now() % 100000;
@@ -83,8 +83,18 @@ async function openPdfDoc(bytes, name) {
   }
   return { d, list };
 }
+/* Before replacing the open document: if it has unsaved work, ask — save it, drop it, or stay. */
+async function keepOrSave() {
+  if (!S.pages.length || !S.dirty) return true;
+  busy(false);
+  const r = await dialog({ title: 'Saqlanmagan o\'zgarishlar', body: `<p><b>${esc(S.name || 'hujjat')}.pdf</b> da saqlanmagan o'zgarishlar bor.</p><p class="hint">Yangi hujjat ochilgach, eskisi xotiradan to'liq tozalanadi — kompyuter sekinlashmaydi.</p>`,
+    actions: [{ t: 'Bekor', v: null }, { t: 'Saqlamasdan', dng: 1, v: 'drop' }, { t: 'Saqlash', pri: 1, v: 'save' }] });
+  if (r === 'drop') return true;
+  if (r === 'save') { await savePdf(); return !S.dirty; }
+  return false;
+}
 async function openPdf(file) {
-  if (S.pages.length && S.dirty && !(await confirmD('Joriy hujjatdagi saqlanmagan o\'zgarishlar yo\'qoladi. Davom etasizmi?'))) return;
+  if (!(await keepOrSave())) return;
   busy('PDF ochilmoqda…');
   try {
     const bytes = await readFile(file);
@@ -113,19 +123,23 @@ async function addPdfs(files, at) { // merge
   busy(false);
 }
 function resetDoc(keep) {
-  for (const p of S.pages) if (p.fc) p.fc.dispose();
+  for (const p of S.pages) { if (p.fc) { try { p.fc.dispose(); } catch (e) { } p.fc = null; } p.task?.cancel?.(); p.rendered = 0; dropHd(p); if (p.bg) p.bg.width = p.bg.height = 0; p.json = null; p._txt = p._an = p._jo = null; }
+  RQ.flush();
+  if (typeof OBJ !== 'undefined') { OBJ.cache.clear(); OBJ.sel.clear(); OBJ.selPage = null; OBJ.hover = null; OBJ.drag = null; $('#objbar')?.remove(); }
+  UI._td?.clear?.();
   const kd = keep && S.docs[keep];
-  for (const d of Object.values(S.docs)) if (d !== kd) try { d.pdf.destroy(); } catch (e) { }
+  for (const d of Object.values(S.docs)) if (d !== kd) { try { d.pdf.destroy(); } catch (e) { } d._lib = null; d.bytes = null; }
   S.docs = kd ? { [keep]: kd } : {}; S.path = null; S.base = null; S.pages = []; S.cur = 0; S.formVals = {}; S.flatten = false;
   S.layers = [{ id: 'L1', name: 'Qatlam 1', visible: true, locked: false }]; S.curLayer = 'L1';
   S.meta = { title: '', author: '', subject: '', keywords: '' };
   H.stack = []; H.i = -1; S.dirty = false;
 }
 async function afterOpen() {
-  S.zoomMode = 'fitw'; buildPages(); fitZoom(); H.stack = []; H.i = -1; commit(); S.dirty = false;
+  S.zoomMode = 'fitw'; buildPages(); fitZoom(); const V = $('#viewer'); V.scrollTop = 0; V.scrollLeft = 0; H.stack = []; H.i = -1; commit(); S.dirty = false;
   $('#welcome').hidden = true; updDocName(); UI.refresh();
 }
-function newBlank(w = 595.28, h = 841.89, n = 1) {
+async function newBlank(w = 595.28, h = 841.89, n = 1) {
+  if (!(await keepOrSave())) return;
   resetDoc(); S.name = 'yangi-hujjat';
   for (let i = 0; i < n; i++) S.pages.push({ id: nid('p'), src: null, idx: 0, baseRot: 0, rot: 0, w, h, json: null });
   afterOpen();
@@ -140,10 +154,10 @@ let io = null, ioFar = null;
 function buildPages() {
   syncAll();
   for (const p of S.pages) { if (p.fc) { p.fc.dispose(); p.fc = null; } p.task?.cancel?.(); p.rendered = 0; p.vis = false; }
-  const box = pagesEl(); box.innerHTML = '';
+  const box = pagesEl(); box.innerHTML = ''; RQ.flush();
   io?.disconnect(); ioFar?.disconnect();
   const byEl = el => S.pages.find(x => x.el === el);
-  io = new IntersectionObserver(es => { for (const e of es) { const p = byEl(e.target); if (!p) continue; p.vis = e.isIntersecting; if (e.isIntersecting) pageNear(p); } }, { root: $('#viewer'), rootMargin: '700px 400px' });
+  io = new IntersectionObserver(es => { for (const e of es) { const p = byEl(e.target); if (!p) continue; p.vis = e.isIntersecting; if (e.isIntersecting) pageNear(p); else { if (p !== curPage()) evictFc(p); dropHd(p); } } }, { root: $('#viewer'), rootMargin: '700px 400px' });
   ioFar = new IntersectionObserver(es => { for (const e of es) { if (e.isIntersecting) continue; const p = byEl(e.target); if (p) pageFar(p); } }, { root: $('#viewer'), rootMargin: '2600px 1600px' });
   const frag = document.createDocumentFragment();
   S.pages.forEach((p, i) => {
@@ -152,7 +166,7 @@ function buildPages() {
     const bg = document.createElement('canvas'); bg.className = 'bg'; p.bg = bg;
     el.append(lab, bg); frag.append(el); sizePage(p);
   });
-  box.append(frag);
+  box.append(frag); layoutCols();
   S.pages.forEach(p => { io.observe(p.el); ioFar.observe(p.el); });
   if (S.cur >= S.pages.length) S.cur = Math.max(0, S.pages.length - 1);
   setCur(S.cur, true);
@@ -166,13 +180,13 @@ function pageNear(p) {
 function pageFar(p) {
   if (p === curPage()) return;
   evictFc(p);
-  p.task?.cancel?.(); p.rendered = 0; if (p.bg && p.bg.width > 1) { p.bg.width = p.bg.height = 1; }
+  p.task?.cancel?.(); p.rendered = 0; p.bgKey = null; dropHd(p); if (p.bg && p.bg.width > 1) { p.bg.width = p.bg.height = 1; }
   p.el?.querySelector('canvas.objlay')?.remove(); p.el?.querySelectorAll('.titem').forEach(x => x.remove()); p._ti = 0;
 }
 function ensureFc(p) {
   if (p.fc || !p.el) return p.fc;
-  const cv = document.createElement('canvas'); p.el.insertBefore(cv, p.bg.nextSibling);
-  mkFabric(p, cv); sizePage(p); return p.fc;
+  const cv = document.createElement('canvas'); p.el.insertBefore(cv, (p.hd || p.bg).nextSibling);
+  mkFabric(p, cv); p._retina = fcRetina(p); sizePage(p); return p.fc;
 }
 function evictFc(p) {
   const fc = p.fc; if (!fc || p._ld) return;
@@ -193,39 +207,97 @@ function sizePage(p) {
   p.el.style.width = vw * z + 'px'; p.el.style.height = vh * z + 'px';
   if (p.fc) { const w = p.el.querySelector('.canvas-container'); if (w) w.style.transform = ''; p.fc.setDimensions({ width: vw * z, height: vh * z }); p.fc.setZoom(z); p.fc.requestRenderAll(); }
 }
+/* Background raster.
+   Base canvas: whole page, capped at BASE_PX so memory stays bounded however far you zoom in.
+   Detail canvas (hd): when the cap makes the base softer than the screen needs, the visible part of the page
+   is rendered again at full resolution on top of it — sharp text at 400–800 % without giant canvases. */
+const BASE_PX = 6e6, HD_PX = 16e6;
+const wantSc = () => S.zoom * dpr();
+function baseSc(p) { const [vw, vh] = vdims(p); let sc = wantSc(); if (vw * vh * sc * sc > BASE_PX) sc = Math.sqrt(BASE_PX / (vw * vh)); return sc; }
 async function renderBg(p, force) {
   if (!p.el) return;
   const key = S.zoom + ':' + rotOf(p) + ':' + (p.ver || 0);
-  if (p.rendered === key && !force) return;
+  if (p.rendered === key && !force) { if (p.bgKey === key) renderHdSoon(p); return; }
   p.rendered = key;
   const [vw, vh] = vdims(p);
-  let sc = S.zoom * dpr(); const maxPx = 12e6; if (vw * vh * sc * sc > maxPx) sc = Math.sqrt(maxPx / (vw * vh));
-  const c = p.bg;
-  if (!p.src) { c.width = Math.ceil(vw * sc); c.height = Math.ceil(vh * sc); drawPaper(c.getContext('2d'), p, sc); UI.thumbDirty(p); return; }
-  const d = S.docs[p.src];
+  const sc = baseSc(p);
+  if (!p.src) { const c = p.bg; c.width = Math.ceil(vw * sc); c.height = Math.ceil(vh * sc); drawPaper(c.getContext('2d'), p, sc); p.bgKey = key; UI.thumbDirty(p); return; }
+  const d = S.docs[p.src]; if (!d) return;
+  p.task?.cancel();
+  const release = await RQ.slot(p);
   try {
-    p.task?.cancel();
-    await RQ.slot(p); if (p.rendered !== key) return;
+    if (p.rendered !== key || !p.el || !p.vis && p !== curPage()) { if (p.rendered === key) p.rendered = 0; return; }
     const pg = await d.pdf.getPage(p.idx + 1);
-    if (p.rendered !== key) { RQ.done(); return; }
-    const vp = pg.getViewport({ scale: sc, rotation: rotOf(p) });
-    const tmp = document.createElement('canvas'); tmp.width = Math.ceil(vp.width); tmp.height = Math.ceil(vp.height);
-    const params = { canvasContext: tmp.getContext('2d', { alpha: false }), viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE, background: '#ffffff' };
-    if (d.occ) params.optionalContentConfigPromise = Promise.resolve(d.occ);
-    p.task = pg.render(params);
-    try { await p.task.promise; } finally { p.task = null; RQ.done(); }
     if (p.rendered !== key) return;
-    c.width = tmp.width; c.height = tmp.height; c.getContext('2d').drawImage(tmp, 0, 0); tmp.width = tmp.height = 0;
+    const vp = pg.getViewport({ scale: sc, rotation: rotOf(p) });
+    const nc = document.createElement('canvas'); nc.className = 'bg'; nc.width = Math.ceil(vp.width); nc.height = Math.ceil(vp.height);
+    const params = { canvasContext: nc.getContext('2d', { alpha: false }), viewport: vp, annotationMode: pdfjsLib.AnnotationMode.ENABLE, background: '#ffffff' };
+    if (d.occ) params.optionalContentConfigPromise = Promise.resolve(d.occ);
+    const task = p.task = pg.render(params);
+    try { await task.promise; } finally { if (p.task === task) p.task = null; }
+    if (p.rendered !== key || !p.el) { nc.width = nc.height = 0; return; }
+    // swap the finished canvas in (no second full-size copy in memory)
+    const old = p.bg; if (old?.parentNode === p.el) p.el.replaceChild(nc, old); else p.el.insertBefore(nc, p.el.firstChild?.nextSibling || null);
+    p.bg = nc; if (old && old !== nc) old.width = old.height = 0;
+    p.bgKey = key;
     UI.thumbDirty(p); if (S.tool === 'pdfobj') drawObjLayer(p);
   } catch (e) { if (e?.name !== 'RenderingCancelledException') { p.rendered = 0; if (!/Transport destroyed|destroyed/i.test(e?.message || '')) console.warn(e); } }
+  finally { release(); }
+  if (p.rendered === key) renderHdSoon(p);
 }
-/* render queue: at most 2 pages rasterise at once, nearest-to-view first, so scrolling never stalls */
+/* ---------- high-resolution detail of the visible part (only when zoomed in past the base cap) ---------- */
+function dropHd(p) { p.hdTask?.cancel?.(); p.hdTask = null; if (p.hd) { p.hd.width = p.hd.height = 0; p.hd.remove(); p.hd = null; } p.hdKey = null; }
+let hdT = 0; const hdWant = new Set();
+function renderHdSoon(p) { if (p) hdWant.add(p); clearTimeout(hdT); hdT = setTimeout(() => { const l = [...hdWant]; hdWant.clear(); l.forEach(renderHd); }, 140); }
+function refreshHd() { for (const p of S.pages) if (p.vis) hdWant.add(p); renderHdSoon(); }
+async function renderHd(p) {
+  if (!p.el || !p.src || !p.vis || p.bgKey !== p.rendered || zBase != null) return;
+  const sc = wantSc(); if (baseSc(p) >= sc * 0.98) { dropHd(p); return; }
+  const V = $('#viewer'), vr = V.getBoundingClientRect(), r = p.el.getBoundingClientRect(), z = S.zoom;
+  // visible part of the page (CSS px, page-relative) + a margin, clamped to the page
+  const m = 200;
+  let x0 = Math.max(0, vr.left - r.left - m), y0 = Math.max(0, vr.top - r.top - m), x1 = Math.min(r.width, vr.right - r.left + m), y1 = Math.min(r.height, vr.bottom - r.top + m);
+  if (x1 <= x0 || y1 <= y0) { dropHd(p); return; }
+  let k = sc / z; if ((x1 - x0) * (y1 - y0) * k * k > HD_PX) k = Math.sqrt(HD_PX / ((x1 - x0) * (y1 - y0)));
+  x0 = Math.floor(x0); y0 = Math.floor(y0); x1 = Math.ceil(x1); y1 = Math.ceil(y1);
+  const key = p.rendered + '|' + [x0, y0, x1, y1].join(',');
+  if (p.hdKey === key) return;
+  // already covered by the current detail canvas?
+  if (p.hd && p.hdBox && p.hdBox.key === p.rendered && x0 >= p.hdBox.x0 && y0 >= p.hdBox.y0 && x1 <= p.hdBox.x1 && y1 <= p.hdBox.y1) return;
+  p.hdKey = key; p.hdTask?.cancel?.();
+  const d = S.docs[p.src]; if (!d) return;
+  const release = await RQ.slot(p);
+  try {
+    if (p.hdKey !== key || !p.vis) return;
+    const pg = await d.pdf.getPage(p.idx + 1); if (p.hdKey !== key) return;
+    const vp = pg.getViewport({ scale: z * k, rotation: rotOf(p) });
+    const c = document.createElement('canvas'); c.className = 'bg hd'; c.width = Math.ceil((x1 - x0) * k); c.height = Math.ceil((y1 - y0) * k);
+    const prm = { canvasContext: c.getContext('2d', { alpha: false }), viewport: vp, transform: [1, 0, 0, 1, -x0 * k, -y0 * k], annotationMode: pdfjsLib.AnnotationMode.ENABLE, background: '#ffffff' };
+    if (d.occ) prm.optionalContentConfigPromise = Promise.resolve(d.occ);
+    const task = p.hdTask = pg.render(prm);
+    try { await task.promise; } finally { if (p.hdTask === task) p.hdTask = null; }
+    if (p.hdKey !== key || !p.el) { c.width = c.height = 0; return; }
+    Object.assign(c.style, { left: x0 + 'px', top: y0 + 'px', width: (x1 - x0) + 'px', height: (y1 - y0) + 'px', right: 'auto', bottom: 'auto' });
+    const old = p.hd; if (old) old.replaceWith(c); else p.bg.after(c);
+    if (old) old.width = old.height = 0;
+    p.hd = c; p.hdBox = { key: p.rendered, x0, y0, x1, y1 };
+  } catch (e) { if (e?.name !== 'RenderingCancelledException') { p.hdKey = null; console.warn(e); } }
+  finally { release(); }
+}
+/* render queue: at most 2 rasterisations at once, nearest-to-view first. slot() resolves to a release function
+   that must be called exactly once (it is, in a finally) — a lost release would freeze all page drawing. */
 const RQ = { n: 0, q: [],
-  slot(p) { return new Promise(res => { if (this.n < 2) { this.n++; res(); } else this.q.push({ p, res }); }); },
-  done() { this.n = Math.max(0, this.n - 1); if (!this.q.length) return; const V = $('#viewer'), vr = V.getBoundingClientRect(), mid = vr.top + vr.height / 2;
-    this.q.sort((a, b) => Math.abs(a.p.el.getBoundingClientRect().top - mid) - Math.abs(b.p.el.getBoundingClientRect().top - mid));
-    const j = this.q.shift(); this.n++; j.res(); } };
-function rerenderDoc(docId) { for (const p of S.pages) if (!docId || p.src === docId) { p.ver = (p.ver || 0) + 1; p.rendered = 0; if (p.vis) renderBg(p); UI.thumbDirty(p, true); } }
+  slot(p) { return new Promise(res => { const mk = () => { let done = false; return () => { if (done) return; done = true; this.n = Math.max(0, this.n - 1); this.next(); }; }; if (this.n < 2) { this.n++; res(mk()); } else this.q.push({ p, go: () => res(mk()) }); }); },
+  next() {
+    if (!this.q.length || this.n >= 2) return;
+    const V = $('#viewer'), vr = V.getBoundingClientRect(), mid = vr.top + vr.height / 2;
+    const dist = j => { const el = j.p.el; if (!el || !el.isConnected) return -1; const r = el.getBoundingClientRect(); return Math.abs((r.top + r.bottom) / 2 - mid); };
+    this.q.sort((a, b) => dist(a) - dist(b));
+    const j = this.q.shift(); this.n++; j.go();
+  },
+  flush() { const q = this.q; this.q = []; for (const j of q) { this.n++; j.go(); } } // stale waiters run, see they are stale, release
+};
+function rerenderDoc(docId) { for (const p of S.pages) if (!docId || p.src === docId) { p.ver = (p.ver || 0) + 1; p.rendered = 0; p.bgKey = null; dropHd(p); if (p.vis || p === curPage()) renderBg(p); UI.thumbDirty(p, true); } }
 
 /* ---------- fabric per page ---------- */
 function loadJSON(fc, json) {
@@ -234,8 +306,9 @@ function loadJSON(fc, json) {
     fc.loadFromJSON(json || '{"objects":[]}', () => { fc.getObjects().forEach(applyState); sortLayers(fc); fc.renderAll(); S.mute--; res(); });
   });
 }
+function fcRetina(p) { const [vw, vh] = vdims(p); const z = S.zoom * dpr(); return vw * vh * z * z <= 8e6; }
 function mkFabric(p, cv) {
-  const fc = new fabric.Canvas(cv, { allowTouchScrolling: true, preserveObjectStacking: true, stopContextMenu: true, fireRightClick: true, targetFindTolerance: 4, perPixelTargetFind: false });
+  const fc = new fabric.Canvas(cv, { enableRetinaScaling: fcRetina(p), allowTouchScrolling: true, preserveObjectStacking: true, stopContextMenu: true, fireRightClick: true, targetFindTolerance: 4, perPixelTargetFind: false });
   fc.page = p; p.fc = fc;
   if (p.json) { p._ld = loadJSON(fc, p.json).then(() => { p._ld = null; }); }
   const ch = () => changed(p);
@@ -290,15 +363,35 @@ function zoomAt(z, cx, cy, mode) {
   const r0 = p.el.getBoundingClientRect(); const fx = (cx - r0.left) / S.zoom, fy = (cy - r0.top) / S.zoom;
   if (zBase == null) zBase = S.zoom;
   S.zoom = z; S.zoomMode = mode || 'abs';
-  for (const q of S.pages) { const [vw, vh] = vdims(q); q.el.style.width = vw * z + 'px'; q.el.style.height = vh * z + 'px'; const w = q.fc && q.el.querySelector('.canvas-container'); if (w) { w.style.transformOrigin = '0 0'; w.style.transform = `scale(${z / zBase})`; } }
+  for (const q of S.pages) { const [vw, vh] = vdims(q); q.el.style.width = vw * z + 'px'; q.el.style.height = vh * z + 'px'; const w = q.fc && q.el.querySelector('.canvas-container'); if (w) { w.style.transformOrigin = '0 0'; w.style.transform = `scale(${z / zBase})`; } if (q.hd) { q.hdTask?.cancel?.(); q.hd.style.display = 'none'; } }
+  layoutCols();
   const r1 = p.el.getBoundingClientRect(); v.scrollLeft += r1.left + fx * z - cx; v.scrollTop += r1.top + fy * z - cy;
   zoomLabel(); $$('.titem').forEach(x => x.remove()); $$('canvas.objlay').forEach(c => { c.style.width = c.style.height = '100%'; });
   clearTimeout(zt); zt = setTimeout(zoomSettle, 160);
 }
 function zoomSettle() {
   zBase = null;
-  for (const p of S.pages) { if (p.fc) sizePage(p); if (p.vis) renderBg(p); }
+  for (const p of S.pages) {
+    if (p.hd) dropHd(p);
+    if (p.fc && p._retina !== fcRetina(p) && !p.fc.getActiveObject() && !p._ld) { evictFc(p); if (p.vis) ensureFc(p); }
+    if (p.fc) sizePage(p);
+    if (p.vis) renderBg(p);
+  }
   Tools.textItems(); if (S.tool === 'pdfobj') refreshObjLayers();
+}
+/* pages per row: 1, 2 or 4. The page box is made exactly as wide as N pages so the flex row wraps after N. */
+const COLGAP = 18;
+function layoutCols() {
+  const box = pagesEl(); if (!box) return; const n = Math.max(1, Math.min(S.cols || 1, S.pages.length || 1));
+  const w = S.pages.length ? Math.max(...S.pages.map(q => vdims(q)[0])) * S.zoom : 0;
+  box.style.width = w ? (n * w + (n - 1) * COLGAP + 44 + 1) + 'px' : ''; box.style.minWidth = '';
+  box.style.maxWidth = w ? (n * w + (n - 1) * COLGAP + 44 + 1) + 'px' : '';
+  box.style.marginInline = 'auto';
+  $$('#cols button').forEach(b => b.classList.toggle('on', +b.dataset.c === (S.cols || 1)));
+}
+function setCols(n) {
+  S.cols = n; try { localStorage.setItem('pdfm.cols', n); } catch (e) { }
+  const keep = S.cur; S.zoomMode = 'fitw'; layoutCols(); fitZoom(); if (S.pages.length) gotoPage(keep);
 }
 function zoomLabel() {
   const zs = $('#zSel'); const mode = S.zoomMode; const val = mode && mode !== 'abs' ? mode : String(+S.zoom.toFixed(2));
@@ -309,7 +402,7 @@ function setZoom(z, mode) { clearTimeout(zt); zoomAt(z, null, null, mode); clear
 function fitZoom() {
   const p = curPage(); if (!p) return; const v = $('#viewer'); const [vw, vh] = vdims(p);
   if (S.zoomMode === 'fitp') setZoom(Math.min((v.clientWidth - 50) / vw, (v.clientHeight - 50) / vh), 'fitp');
-  else if (S.zoomMode === 'fitw') setZoom(Math.min(2.5, (v.clientWidth - 50) / Math.max(...S.pages.map(q => vdims(q)[0]))), 'fitw');
+  else if (S.zoomMode === 'fitw') { const n = Math.max(1, Math.min(S.cols || 1, S.pages.length)); setZoom(Math.min(2.5, (v.clientWidth - 50 - (n - 1) * COLGAP) / n / Math.max(...S.pages.map(q => vdims(q)[0]))), 'fitw'); }
 }
 
 /* ---------- history ---------- */
@@ -323,7 +416,10 @@ function commit() {
   clearTimeout(ctimer); syncAll();
   const s = snap(), top = H.stack[H.i];
   if (top && top.layers === s.layers && Object.keys(s.docs).every(k => top.docs?.[k] === s.docs[k]) && top.pages.length === s.pages.length && top.pages.every((q, i) => q.id === s.pages[i].id && q.rot === s.pages[i].rot && q.json === s.pages[i].json)) return;
-  H.stack = H.stack.slice(0, H.i + 1); H.stack.push(s); if (H.stack.length > 80) H.stack.shift(); H.i = H.stack.length - 1;
+  H.stack = H.stack.slice(0, H.i + 1); H.stack.push(s); if (H.stack.length > 80) H.stack.shift();
+  const histBytes = () => { const seen = new Set(); let t = 0; for (const h of H.stack) for (const b of Object.values(h.docs || {})) if (b && !seen.has(b)) { seen.add(b); t += b.length; } return t; };
+  while (H.stack.length > 2 && histBytes() > 400 * 1048576) H.stack.shift();
+  H.i = H.stack.length - 1;
   if (H.stack.length > 1) S.dirty = true;
   UI.undoBtns();
 }

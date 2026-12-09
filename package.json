@@ -1,0 +1,14 @@
+{
+  "name": "pdf-muharrir-build",
+  "private": true,
+  "version": "3.2.0",
+  "description": "PDF Muharrir — build skriptlari (ilova o'zi web/ va desktop/ da)",
+  "scripts": {
+    "serve": "python3 -m http.server 8765 --directory web",
+    "build:win": "node scripts/build-win.mjs"
+  },
+  "devDependencies": {
+    "@electron/packager": "20.3.1"
+  },
+  "electronVersion": "45.6.2"
+}
