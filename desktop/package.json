@@ -1,0 +1,7 @@
+{
+  "name": "pdf-muharrir",
+  "productName": "PDF Muharrir",
+  "version": "3.1.0",
+  "description": "PDF Muharrir — PDF tahrirlash, qatlamlar, qo'lda yozish, Office→PDF",
+  "main": "main.js"
+}
