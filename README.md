@@ -30,6 +30,14 @@ npm run build:win    # dist/PDF-Muharrir-Windows-v<versiya>.zip
 
 Versiya ikki joyda turadi va bir xil bo'lishi shart: `web/ui.js` (`APP_VER`) va `desktop/package.json`.
 
+## Havolalar
+
+| Versiya | Havola |
+|---|---|
+| 🌐 Veb | https://claude.ai/artifact/LBvkQFpsfEpyyQLjrPFJHj |
+| 📱 Planshet | Veb havolaning o'zi |
+| 💻 Windows (.exe, ZIP) | https://claude.ai/artifact/FMPjycUbBcgLDMvXLQPKdE |
+
 ## Versiyalar
 
-Qarang: [CHANGELOG.md](CHANGELOG.md).
+Qarang: [CHANGELOG.md](CHANGELOG.md). Claude bilan ishlash qoidalari: [CLAUDE.md](CLAUDE.md).
