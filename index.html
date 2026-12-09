@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#00463c">
+<script>try{var t=localStorage.getItem("pdfm.theme");if(t&&t!=="auto")document.documentElement.dataset.theme=t;if(localStorage.getItem("pdfm.night")==="1")document.documentElement.classList.add("nightpage")}catch(e){}</script>
+<title>PDF Muharrir</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Inter+Tight:wght@600;700&family=Caveat:wght@600&family=Great+Vibes&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header id="top">
+  <div class="brand"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M6 2h9l5 5v15H6z" fill="#e6f5c8"/><path d="M15 2v5h5" fill="#9fd18a"/><path d="M9 13h8M9 16.5h8M9 9.5h4" stroke="#00463c" stroke-width="1.6"/></svg><b>PDF Muharrir</b></div>
+  <nav id="tabs"></nav>
+  <div class="topr">
+    <span id="docname" title="Hujjat nomi"></span>
+    <button class="ib" id="bNight" title="Sahifalarni tungi o'qish rejimida ko'rsatish"></button>
+    <button class="ib" id="bTheme" title="Mavzu"></button>
+    <button class="ib" id="bUndo" title="Bekor qilish (Ctrl+Z)"></button>
+    <button class="ib" id="bRedo" title="Qaytarish (Ctrl+Y)"></button>
+    <button class="save" id="bSave" title="PDF saqlash (Ctrl+S)">Saqlash</button>
+  </div>
+</header>
+<div id="ribbon"></div>
+<main id="main">
+  <aside id="left">
+    <div class="ltabs">
+      <button data-l="thumbs" class="on">Sahifalar</button>
+      <button data-l="layers">Qatlamlar</button>
+      <button data-l="search">Qidiruv</button>
+    </div>
+    <div class="lp" id="lp-thumbs"><div class="thbar"><span id="thsel">0 tanlangan</span><button class="mini" id="thRotL" title="Tanlanganlarni chapga aylantirish">⟲</button><button class="mini" id="thRotR" title="Tanlanganlarni o'ngga aylantirish">⟳</button><button class="mini" id="thDel" title="Tanlanganlarni o'chirish">O'chirish</button></div><div id="thumbs"></div></div>
+    <div class="lp" id="lp-layers" hidden></div>
+    <div class="lp" id="lp-search" hidden>
+      <form id="sform"><input id="sq" placeholder="Matn qidirish…" autocomplete="off"><button class="mini">Izlash</button></form>
+      <label class="chk"><input type="checkbox" id="scase"> Katta-kichik harf farqi</label>
+      <div class="srow"><input id="srep" placeholder="Almashtirish matni"><button class="mini" id="sRepAll" type="button">Hammasini almashtirish</button></div>
+      <button class="mini wide" id="sHlAll" type="button">Topilganlarni highlight qilish</button>
+      <div id="sres"></div>
+    </div>
+  </aside>
+  <section id="viewer" tabindex="-1">
+    <div id="pages"></div>
+    <div id="welcome">
+      <div class="wcard">
+        <h1>PDF hujjatni oching</h1>
+        <p>Faylni shu yerga tashlang yoki tanlang. Hammasi brauzerning o'zida ishlaydi — fayl hech qayerga yuborilmaydi.</p>
+        <div class="wbtns">
+          <button class="big" id="wOpen">PDF ochish</button>
+          <button class="big alt" id="wBlank">Bo'sh hujjat</button>
+          <button class="big alt" id="wNote">Yangi daftar</button>
+          <button class="big alt" id="wImgs">Rasmlardan PDF</button>
+        </div>
+        <ul class="feat">
+          <li>Matn qo'shish va mavjud matnni tahrirlash</li>
+          <li>Qatlamlar (PDF Layers / OCG) — Foxit va Acrobatda ham ko'rinadi</li>
+          <li>Suv belgisi qo'shish, boshqarish va olib tashlash</li>
+          <li>PDF ichidagi har bir matn, rasm, vektor va suv belgisini aniqlash va o'chirish</li>
+          <li>Qo'lda yozish: S Pen / Apple Pencil bosimini sezadi, daftar sahifalari</li>
+          <li>Imzo, shtamp, rasm, shakllar, highlight, qalam</li>
+          <li>Sahifalar: birlashtirish, ajratish, aylantirish, tartib</li>
+          <li>Formalar, raqamlash, siqish, PNG eksport, maxfiylashtirish</li>
+        </ul>
+        <p class="ver" id="verW"></p>
+      </div>
+    </div>
+    <div id="drop">Faylni qo'yib yuboring</div>
+  </section>
+  <aside id="right"><div id="props"></div></aside>
+</main>
+<footer id="status">
+  <button class="mini" id="tgL" title="Chap panel">☰</button>
+  <button class="ib sm" id="pPrev" title="Oldingi sahifa">‹</button>
+  <span class="pg"><input id="pNum" value="0" inputmode="numeric"> / <span id="pTot">0</span></span>
+  <button class="ib sm" id="pNext" title="Keyingi sahifa">›</button>
+  <span class="sp"></span>
+  <span id="stTool"></span>
+  <span class="sp"></span>
+  <span id="verS" class="verS"></span>
+  <span class="sp"></span>
+  <button class="ib sm" id="zOut" title="Kichiklashtirish">−</button>
+  <select id="zSel"><option value="fitw">Kenglik</option><option value="fitp">Sahifa</option><option value="0.1">10%</option><option value="0.25">25%</option><option value="0.33">33%</option><option value="0.5">50%</option><option value="0.75">75%</option><option value="1">100%</option><option value="1.25">125%</option><option value="1.5">150%</option><option value="2">200%</option><option value="3">300%</option><option value="4">400%</option><option value="6">600%</option></select>
+  <input type="range" id="zRange" min="-2.5" max="2.08" step="0.01" value="0" title="Masshtab" aria-label="Masshtab">
+  <button class="ib sm" id="zIn" title="Kattalashtirish">+</button>
+  <button class="mini" id="tgR" title="Xususiyatlar paneli">⚙</button>
+</footer>
+<div id="modal" hidden><div class="dlg" role="dialog" aria-modal="true"><h2 id="mTitle"></h2><div id="mBody"></div><div id="mAct"></div></div></div>
+<div id="busy" hidden><div><span class="spin"></span><span id="busyT">Ishlanmoqda…</span></div></div>
+<div id="toast"></div>
+<input type="file" id="fOpen" accept="application/pdf,.pdf" hidden>
+<input type="file" id="fAdd" accept="application/pdf,.pdf" multiple hidden>
+<input type="file" id="fImg" accept="image/*" hidden>
+<input type="file" id="fImgs" accept="image/*" multiple hidden>
+<script src="lib/pdf.min.js"></script>
+<script src="lib/pdf-lib.min.js"></script>
+<script src="lib/fontkit.umd.min.js"></script>
+<script src="lib/fabric.min.js"></script>
+<script src="lib/freehand.js"></script>
+<script src="core.js"></script>
+<script src="pdfobj.js"></script>
+<script src="ink.js"></script>
+<script src="export.js"></script>
+<script src="ui.js"></script>
+</body>
+</html>
