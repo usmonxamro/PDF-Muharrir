@@ -609,10 +609,12 @@ async function metaDlg() {
 }
 let DESK = null; (async () => { try { DESK = await window.claude?.use?.('desktop'); } catch (e) { } })();
 const EXE_PARTS = [
-  { url: '/_blob/2502222c360b260a608c62421fbefce1', size: 31457280, off: 0, len: 31457280 },
-  { url: '/_blob/5c876ecab5f98a90a46d85719d5de80c', size: 31457380, off: 31, len: 31457280 },
-  { url: '/_blob/f909c3f12ce5554a2374411d4500ceb8', size: 31457380, off: 31, len: 31457280 },
-  { url: '/_blob/49598291cde37002eca10ee895ffc0cd', size: 25294543, off: 31, len: 25294443 }];
+  { url: '/_blob/5afc8980f98926ed0e845a7a1f50806b', size: 31457380, off: 31, len: 31457280 },
+  { url: '/_blob/c7adab995436d76c87c8f3a8024aa603', size: 31457380, off: 31, len: 31457280 },
+  { url: '/_blob/9a5ec1baf9eb3ebcf2d5a866c84f5c1f', size: 31457380, off: 31, len: 31457280 },
+  { url: '/_blob/4ba885258528cf335681d327e6e3d30f', size: 31457380, off: 31, len: 31457280 },
+  { url: '/_blob/886fa59c78cbc766740c052bdf174294', size: 31457380, off: 31, len: 31457280 },
+  { url: '/_blob/c36e28ea9bed04ac28de5661732ba0b5', size: 5627812, off: 31, len: 5627712 }];
 async function downloadExe() {
   if (!EXE_PARTS.length) { toast('Windows versiyasi hali yuklanmagan', 1); return; }
   const parts = []; let got = 0; const total = EXE_PARTS.reduce((a, p) => a + p.size, 0);
