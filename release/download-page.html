@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PDF Muharrir — Windows yuklab olish</title>
+<style>
+:root{color-scheme:light dark;--g:#00463c;--lime:#e6f5c8;--coral:#ff6f59;
+--bg:light-dark(#ffffff,#161b1a);--desk:light-dark(#eef1f0,#0e1211);--ink:light-dark(#14201e,#e8eeec);--mut:light-dark(#5d6b68,#9aa9a5);--line:light-dark(#dfe4e2,#2c3533);--acc:light-dark(#00695a,#7fd8bf)}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:var(--desk);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Inter,sans-serif;display:grid;place-items:center;padding:18px}
+.card{background:var(--bg);border-radius:16px;max-width:560px;width:100%;box-shadow:0 10px 40px rgba(0,0,0,.15);overflow:hidden}
+.head{background:var(--g);color:#fff;padding:22px 26px;display:flex;align-items:center;gap:14px}
+.head h1{margin:0;font-size:20px;line-height:1.2}
+.head small{color:#cfe6dd;font-size:13px}
+.body{padding:22px 26px 26px}
+.meta{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 18px}
+.chip{background:var(--lime);color:var(--g);border-radius:999px;padding:3px 11px;font-size:12.5px;font-weight:600}
+button.dl{width:100%;border:0;border-radius:12px;background:var(--g);color:#fff;font:600 17px/1 inherit;padding:18px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px}
+button.dl:hover{filter:brightness(1.15)}
+button.dl:disabled{opacity:.6;cursor:default}
+.bar{height:10px;background:var(--line);border-radius:99px;overflow:hidden;margin:14px 0 6px;display:none}
+.bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .2s}
+#st{font-size:13.5px;color:var(--mut);min-height:21px}
+#st.err{color:#c8381f}
+#st.ok{color:var(--acc);font-weight:600}
+ol{padding-left:20px;margin:18px 0 0}
+li{margin:6px 0}
+code{background:var(--desk);padding:1px 6px;border-radius:5px;font-size:13px}
+.note{font-size:13px;color:var(--mut);border-top:1px solid var(--line);margin-top:18px;padding-top:14px}
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="head">
+    <svg viewBox="0 0 24 24" width="34" height="34"><path d="M6 2h9l5 5v15H6z" fill="#e6f5c8"/><path d="M15 2v5h5" fill="#9fd18a"/><path d="M9 13h8M9 16.5h8M9 9.5h4" stroke="#00463c" stroke-width="1.6"/></svg>
+    <div><h1>PDF Muharrir — Windows</h1><small>Kompyuter uchun dastur (.exe)</small></div>
+  </div>
+  <div class="body">
+    <div class="meta"><span class="chip">Versiya 3.2</span><span class="chip">Windows 10 / 11, 64-bit</span><span class="chip">ZIP · 155 MB</span></div>
+    <button class="dl" id="go"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></svg>ZIP faylni yuklab olish</button>
+    <div class="bar" id="bar"><i></i></div>
+    <div id="st"></div>
+    <ol>
+      <li>Yuklab olingan <code>PDF-Muharrir-Windows-v3.2.zip</code> ustida o'ng tugma → <b>Extract All / Hammasini chiqarish</b>.</li>
+      <li>Ochilgan papkadagi <b>PDF Muharrir.exe</b> ni ishga tushiring.</li>
+      <li>Ko'k “SmartScreen” oynasi chiqsa: <b>More info / Подробнее</b> → <b>Run anyway / Выполнить в любом случае</b>.</li>
+      <li>Eski versiya bo'lsa: eski <b>PDF-Muharrir</b> papkasini o'chirib, yangisini o'rniga qo'ying.</li>
+    </ol>
+    <p class="note">Bu sahifani <b>kompyuterda</b> (Chrome, Edge) oching. Planshet va telefonda .exe ishlamaydi — u yerda veb versiyadan foydalaning.</p>
+  </div>
+</div>
+<script>
+const PARTS = [
+  { url: '/_blob/f25d359fe4cf58b56d2557d2e9f4f794', off: 31, len: 31457280 },
+  { url: '/_blob/5927ba72e71efae21ec2bec10a3c500f', off: 31, len: 31457280 },
+  { url: '/_blob/46fb74a695b149ea236fdb6943ab2aae', off: 31, len: 31457280 },
+  { url: '/_blob/3465d337e4491555cd1223c56fa89051', off: 31, len: 31457280 },
+  { url: '/_blob/e4c87302a5a67172cd142bd129db8000', off: 31, len: 31457280 },
+  { url: '/_blob/2aa27004756c436f0efb65e2231d128d', off: 31, len: 5627712 }];
+const NAME = 'PDF-Muharrir-Windows-v3.2.zip';
+const TOTAL = PARTS.reduce((a, p) => a + p.len, 0);
+const st = document.getElementById('st'), bar = document.getElementById('bar'), go = document.getElementById('go');
+const say = (t, cls) => { st.textContent = t; st.className = cls || ''; };
+let blob = null, dl = null;
+const ready = (async () => { try { dl = await window.claude?.use?.('downloads'); } catch (e) { dl = null; } })();
+async function fetchAll() {
+  bar.style.display = 'block'; let got = 0; const out = [];
+  for (const [i, p] of PARTS.entries()) {
+    let tries = 0;
+    while (true) {
+      try {
+        const r = await fetch(p.url); if (!r.ok) throw new Error('HTTP ' + r.status);
+        const rd = r.body.getReader(); const ch = []; let n = 0;
+        while (true) { const { done, value } = await rd.read(); if (done) break; ch.push(value); n += value.length; bar.firstElementChild.style.width = Math.min(100, (got + n) / TOTAL * 100) + '%'; say(`Yuklanmoqda… ${Math.round((got + Math.min(n, p.len)) / 1048576)} / ${Math.round(TOTAL / 1048576)} MB`); }
+        const b = new Blob(ch).slice(p.off, p.off + p.len); if (b.size !== p.len) throw new Error('qism to\'liq emas');
+        out.push(b); got += p.len; break;
+      } catch (e) { if (++tries >= 3) throw new Error(`${i + 1}-qismni olib bo'lmadi (${e.message})`); say(`Internet uzildi, qayta urinilmoqda… (${tries}/3)`); await new Promise(r => setTimeout(r, 1500 * tries)); }
+    }
+  }
+  return new Blob(out, { type: 'application/zip' });
+}
+function plainSave(b) { const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = NAME; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 60000); }
+const MSG = {
+  declined: 'Saqlash bekor qilindi. Qayta urinish uchun tugmani yana bosing.',
+  host_unavailable: 'Bu ilova (Claude Android) fayl saqlay olmaydi. Sahifani kompyuterdagi brauzerda (Chrome yoki Edge) oching.',
+  too_large: 'Fayl bu ilova uchun juda katta. Sahifani kompyuterdagi brauzerda oching.',
+  rate_limited: 'Bir oz kuting va tugmani qayta bosing.'
+};
+go.onclick = async () => {
+  go.disabled = true;
+  try {
+    if (!blob) { say('Tayyorlanmoqda…'); blob = await fetchAll(); }
+    bar.firstElementChild.style.width = '100%';
+    await ready;
+    if (dl) {
+      say('Saqlash oynasida “Saqlash” ni tasdiqlang…');
+      try { await dl.save({ filename: NAME, data: blob }); say('Tayyor! Fayl “Yuklab olinganlar” (Downloads) papkasida.', 'ok'); }
+      catch (e) { const c = e?.code; if (MSG[c]) say(MSG[c], 'err'); else say('Saqlab bo\'lmadi (' + (c || e?.message || 'xato') + '). Sahifani yangilab, qayta bosing yoki kompyuterdagi brauzerda oching.', 'err'); }
+    } else { say('Bu oynada saqlab bo\'lmadi. Havolani kompyuterdagi brauzerda claude.ai orqali oching.', 'err'); }
+  } catch (e) { say('Xato: ' + e.message + '. Internetni tekshirib, qayta bosing.', 'err'); }
+  go.disabled = false;
+};
+</script>
+</body>
+</html>
